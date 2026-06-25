@@ -1,0 +1,164 @@
+openapi: 3.0.3
+info:
+  title: ZeugnisParser API
+  version: 1.0.0
+  description: |
+    Parse German employment reference letters (**Arbeitszeugnisse**) using AI.
+
+    German reference letters use a formal coded language where subtle phrasing differences
+    signal very different evaluations. This API decodes those phrases, grades them on a 1–5
+    scale (1 = best), and flags structural anomalies.
+
+    **Authentication**: Bearer token via `Authorization` header.
+servers:
+  - url: https://api.verlingo.de/v1
+    description: Production
+  - url: http://localhost:3001/v1
+    description: Local mock
+paths:
+  /parse:
+    post:
+      summary: Parse a German employment reference letter
+      description: |
+        Accepts the full text of an Arbeitszeugnis and returns a structured analysis:
+        decoded phrases with grades, an overall grade, candidate metadata, and anomaly flags.
+      tags:
+        - Parsing
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - text
+              properties:
+                text:
+                  type: string
+                  description: Full plain-text content of the Arbeitszeugnis.
+                  example: "Herr Müller war stets zu unserer vollsten Zufriedenheit tätig..."
+                language:
+                  type: string
+                  default: de
+                  description: Language code. Currently only `de` (German) is supported.
+                  example: de
+      responses:
+        '200':
+          description: Successfully parsed reference letter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParseResult'
+        '400':
+          description: Missing or invalid input.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: text is required
+        '429':
+          description: Rate limit exceeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: rate_limit_exceeded
+components:
+  schemas:
+    ParseResult:
+      type: object
+      properties:
+        candidate:
+          type: object
+          description: Metadata extracted from the letter.
+          properties:
+            name:
+              type: string
+              example: Thomas Müller
+            employer:
+              type: string
+              example: Muster GmbH
+            role:
+              type: string
+              example: Software Engineer
+            dates:
+              type: object
+              properties:
+                start:
+                  type: string
+                  format: date
+                  example: '2019-03-01'
+                end:
+                  type: string
+                  format: date
+                  example: '2023-11-30'
+        overall_grade:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: |
+            German grade scale — **1 is best, 5 is worst**.
+            Derived from the weighted average of all decoded phrase grades.
+          example: 2
+        phrases:
+          type: array
+          description: Each coded phrase found in the letter, decoded and graded.
+          items:
+            $ref: '#/components/schemas/Phrase'
+        anomalies:
+          type: array
+          description: Structural anomalies detected (e.g. missing sections).
+          items:
+            type: string
+          example:
+            - Leadership section omitted — may indicate limited managerial responsibility
+        raw_text:
+          type: string
+          description: The original input text echoed back.
+    Phrase:
+      type: object
+      properties:
+        text:
+          type: string
+          description: The exact phrase as it appears in the letter.
+          example: stets zu unserer vollsten Zufriedenheit
+        category:
+          type: string
+          enum: [performance, conduct, teamwork, leadership, closing]
+          description: Which dimension of the evaluation this phrase covers.
+        grade:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Grade decoded from this phrase (1 = best).
+          example: 1
+        position:
+          type: object
+          description: Character offsets of the phrase in the original text.
+          properties:
+            start:
+              type: integer
+              example: 142
+            end:
+              type: integer
+              example: 189
+        explanation:
+          type: string
+          description: Human-readable explanation of what this phrase signals.
+          example: Top grade (1/5) — implies exceptional, unreserved performance.
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: API key
+security:
+  - BearerAuth: []

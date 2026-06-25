@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Nuxt build output
+frontend/.nuxt/
+frontend/.output/
+frontend/dist/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+
+# Editor
+.idea/
+.vscode/
+*.swp
